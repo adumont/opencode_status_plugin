@@ -1,0 +1,92 @@
+import { describe, expect, test } from "bun:test"
+import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, pickMostRecentSessionTitle, stripStatusPrefix } from "../../src/status-core"
+
+describe("status-core", () => {
+  test("ignores server connected", () => {
+    expect(eventTypeToStatusKind("server.connected")).toBeNull()
+  })
+
+  test("maps idle events to green", () => {
+    expect(eventTypeToStatusKind("session.idle")).toBe("idle")
+    expect(eventTypeToStatusKind("session.compacted")).toBe("idle")
+  })
+
+  test("maps error events to red", () => {
+    expect(eventTypeToStatusKind("session.error")).toBe("error")
+    expect(eventTypeToStatusKind("tool.execute.error")).toBe("error")
+  })
+
+  test("maps active events to running", () => {
+    expect(eventToStatusKind({ type: "session.status", properties: { status: { type: "busy" } } })).toBe("busy")
+    expect(eventTypeToStatusKind("message.updated")).toBeNull()
+  })
+
+  test("maps session status payloads", () => {
+    expect(eventToStatusKind({ type: "session.status", properties: { status: { type: "idle" } } })).toBe("idle")
+    expect(eventToStatusKind({ type: "session.status", properties: { status: { type: "retry" } } })).toBe("busy")
+  })
+
+  test("builds cmd title text", () => {
+    expect(buildStatusTitle("busy")).toBe("🏃‍♂️ opencode")
+    expect(buildStatusTitle("idle", "status")).toBe("🟢 status")
+  })
+
+  test("preserves suffix after pipe in process title", () => {
+    expect(buildProcessTitle("busy", "OC | Code review: fix 1.2 mark")).toBe("🏃‍♂️ | Code review: fix 1.2 mark")
+    expect(buildProcessTitle("idle", "opencode")).toBe("🟢 opencode")
+  })
+
+  test("extracts process title body", () => {
+    expect(extractProcessTitleBody("OC | Code review: fix 1.2 mark")).toBe("Code review: fix 1.2 mark")
+    expect(extractProcessTitleBody("opencode")).toBe("opencode")
+  })
+
+  test("strips status prefix", () => {
+    expect(stripStatusPrefix("🟢 Plugin development kickoff")).toBe("Plugin development kickoff")
+    expect(stripStatusPrefix("🏃‍♂️ OC | Plugin development kickoff")).toBe("OC | Plugin development kickoff")
+  })
+
+  test("detects generic shell titles", () => {
+    expect(isGenericShellTitle("Command Prompt - opencode")).toBe(true)
+    expect(isGenericShellTitle("Windows PowerShell")).toBe(true)
+    expect(isGenericShellTitle("Plugin development kickoff")).toBe(false)
+  })
+
+  test("extracts only usable title bodies", () => {
+    expect(extractUsableTitleBody("OC | Plugin development kickoff")).toBe("Plugin development kickoff")
+    expect(extractUsableTitleBody("🟢 Plugin development kickoff")).toBe("Plugin development kickoff")
+    expect(extractUsableTitleBody("Command Prompt - opencode")).toBeNull()
+  })
+
+  test("builds terminal title and escape sequence", () => {
+    expect(buildTerminalTitle("idle", "Code review: fix 1.2 mark")).toBe("🟢 Code review: fix 1.2 mark")
+    expect(encodeTerminalTitle("🟢 Code review: fix 1.2 mark")).toBe("\u001b]0;🟢 Code review: fix 1.2 mark\u0007")
+  })
+
+  test("extracts session title from session events", () => {
+    expect(extractSessionTitle({ type: "session.created", properties: { info: { title: "Plugin development kick" } } })).toBe("Plugin development kick")
+    expect(extractSessionTitle({ type: "session.updated", properties: { info: { title: "  Plugin development kick  " } } })).toBe("Plugin development kick")
+    expect(extractSessionTitle({ type: "session.idle", properties: { sessionID: "abc" } })).toBeNull()
+  })
+
+  test("extracts session id from events", () => {
+    expect(extractSessionID({ type: "session.idle", properties: { sessionID: "abc" } })).toBe("abc")
+    expect(extractSessionID({ type: "session.created", properties: { info: { sessionID: "def", title: "Hello" } } })).toBe("def")
+    expect(extractSessionID({ type: "message.updated", properties: { info: { title: "Hello" } } })).toBeNull()
+  })
+
+  test("picks most recent session title for directory", () => {
+    expect(
+      pickMostRecentSessionTitle(
+        [
+          { directory: "C:/work", title: "Old", time: { updated: 1 } },
+          { directory: "C:/work", title: "New", time: { updated: 2 } },
+          { directory: "C:/other", title: "Other", time: { updated: 999 } },
+        ],
+        "C:/work",
+      ),
+    ).toBe("New")
+
+    expect(pickMostRecentSessionTitle([{ directory: "C:/other", title: "Other", time: { updated: 1 } }], "C:/work")).toBeNull()
+  })
+})
