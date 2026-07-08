@@ -30,6 +30,8 @@ const STATUS_ICONS: Record<StatusKind, string> = {
   error: "🔴",
 }
 
+const EXTRA_STATUS_PREFIXES = ["🔸", "🔶"]
+
 export function statusIcon(status: StatusKind): string {
   return STATUS_ICONS[status]
 }
@@ -94,8 +96,8 @@ export function eventToStatusKind(event: OpencodeEvent | null | undefined): Stat
   return eventTypeToStatusKind(normalized.type)
 }
 
-export function buildStatusTitle(status: StatusKind, label = "opencode"): string {
-  return `${statusIcon(status)} ${label}`
+export function buildStatusTitle(status: StatusKind, label = "opencode", icon = statusIcon(status)): string {
+  return `${icon} ${label}`
 }
 
 export function buildProcessTitle(status: StatusKind, currentTitle: string): string {
@@ -121,19 +123,30 @@ export function extractProcessTitleBody(currentTitle: string): string {
 }
 
 export function stripStatusPrefix(currentTitle: string): string {
-  const title = currentTitle.trim()
+  let title = currentTitle.trim()
+  const prefixes = [...Object.values(STATUS_ICONS), ...EXTRA_STATUS_PREFIXES]
 
-  for (const icon of Object.values(STATUS_ICONS)) {
-    if (title === icon) {
-      return ""
+  while (title.length > 0) {
+    let stripped = false
+
+    for (const icon of prefixes) {
+      if (title === icon) {
+        return ""
+      }
+
+      if (title.startsWith(`${icon} `)) {
+        title = title.slice(icon.length + 1).trim()
+        stripped = true
+        break
+      }
     }
 
-    if (title.startsWith(`${icon} `)) {
-      return title.slice(icon.length + 1).trim()
+    if (!stripped) {
+      return title
     }
   }
 
-  return title
+  return ""
 }
 
 export function isGenericShellTitle(title: string): boolean {
@@ -160,8 +173,8 @@ export function extractUsableTitleBody(currentTitle: string): string | null {
   return body
 }
 
-export function buildTerminalTitle(status: StatusKind, titleBody: string): string {
-  return titleBody ? `${statusIcon(status)} ${titleBody}` : statusIcon(status)
+export function buildTerminalTitle(status: StatusKind, titleBody: string, icon = statusIcon(status)): string {
+  return titleBody ? `${icon} ${titleBody}` : icon
 }
 
 export function encodeTerminalTitle(title: string): string {

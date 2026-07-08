@@ -1,8 +1,14 @@
 {
   "name": "opencode-status-plugin",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "main": "./dist/plugin.js",
+  "exports": "./dist/plugin.js",
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "bun build ./src/plugin.ts --outdir ./dist --target bun",
     "test": "bun test"
   }
 }

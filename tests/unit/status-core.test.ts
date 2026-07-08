@@ -29,6 +29,7 @@ describe("status-core", () => {
   test("builds cmd title text", () => {
     expect(buildStatusTitle("busy")).toBe("🏃‍♂️ opencode")
     expect(buildStatusTitle("idle", "status")).toBe("🟢 status")
+    expect(buildStatusTitle("busy", "opencode", "🔸")).toBe("🔸 opencode")
   })
 
   test("preserves suffix after pipe in process title", () => {
@@ -44,6 +45,8 @@ describe("status-core", () => {
   test("strips status prefix", () => {
     expect(stripStatusPrefix("🟢 Plugin development kickoff")).toBe("Plugin development kickoff")
     expect(stripStatusPrefix("🏃‍♂️ OC | Plugin development kickoff")).toBe("OC | Plugin development kickoff")
+    expect(stripStatusPrefix("🔸 Plugin development kickoff")).toBe("Plugin development kickoff")
+    expect(stripStatusPrefix("🔶 🔸 Plugin development kickoff")).toBe("Plugin development kickoff")
   })
 
   test("detects generic shell titles", () => {
@@ -55,11 +58,13 @@ describe("status-core", () => {
   test("extracts only usable title bodies", () => {
     expect(extractUsableTitleBody("OC | Plugin development kickoff")).toBe("Plugin development kickoff")
     expect(extractUsableTitleBody("🟢 Plugin development kickoff")).toBe("Plugin development kickoff")
+    expect(extractUsableTitleBody("🔶 🔸 Plugin development kickoff")).toBe("Plugin development kickoff")
     expect(extractUsableTitleBody("Command Prompt - opencode")).toBeNull()
   })
 
   test("builds terminal title and escape sequence", () => {
     expect(buildTerminalTitle("idle", "Code review: fix 1.2 mark")).toBe("🟢 Code review: fix 1.2 mark")
+    expect(buildTerminalTitle("busy", "Code review: fix 1.2 mark", "🔶")).toBe("🔶 Code review: fix 1.2 mark")
     expect(encodeTerminalTitle("🟢 Code review: fix 1.2 mark")).toBe("\u001b]0;🟢 Code review: fix 1.2 mark\u0007")
   })
 
