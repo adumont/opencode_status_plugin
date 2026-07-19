@@ -2,6 +2,14 @@
 
 Plugin para opencode que actualiza el título de la terminal con el estado de la sesión.
 
+## Iconos de estado
+
+- 🟢 `idle`: sesión en espera
+- 🔸🔶 `busy`: sesión activa
+- 🔴 `error`: error en la sesión o ejecución
+- ⚠️ `permission.asked`: opencode esperando confirmación del usuario
+- ❓ `question` (tool `question`): opencode haciendo una pregunta al usuario
+
 ## Build
 
 Genera el bundle que opencode cargará desde `dist/plugin.js`:

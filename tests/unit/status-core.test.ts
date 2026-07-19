@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, pickMostRecentSessionTitle, stripStatusPrefix } from "../../src/status-core"
+import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, stripStatusPrefix, toolNameToStatusKind } from "../../src/status-core"
 
 describe("status-core", () => {
   test("ignores server connected", () => {
@@ -9,6 +9,11 @@ describe("status-core", () => {
   test("maps idle events to green", () => {
     expect(eventTypeToStatusKind("session.idle")).toBe("idle")
     expect(eventTypeToStatusKind("session.compacted")).toBe("idle")
+  })
+
+  test("maps permission requests to warning", () => {
+    expect(eventTypeToStatusKind("permission.asked")).toBe("permission")
+    expect(isTransientStatus("permission")).toBe(true)
   })
 
   test("maps error events to red", () => {
@@ -29,6 +34,8 @@ describe("status-core", () => {
   test("builds cmd title text", () => {
     expect(buildStatusTitle("busy")).toBe("🏃‍♂️ opencode")
     expect(buildStatusTitle("idle", "status")).toBe("🟢 status")
+    expect(buildStatusTitle("permission", "status")).toBe("⚠️ status")
+    expect(buildStatusTitle("question", "status")).toBe("❓ status")
     expect(buildStatusTitle("busy", "opencode", "🔸")).toBe("🔸 opencode")
   })
 
@@ -45,6 +52,8 @@ describe("status-core", () => {
   test("strips status prefix", () => {
     expect(stripStatusPrefix("🟢 Plugin development kickoff")).toBe("Plugin development kickoff")
     expect(stripStatusPrefix("🏃‍♂️ OC | Plugin development kickoff")).toBe("OC | Plugin development kickoff")
+    expect(stripStatusPrefix("⚠️ Plugin development kickoff")).toBe("Plugin development kickoff")
+    expect(stripStatusPrefix("❓ Plugin development kickoff")).toBe("Plugin development kickoff")
     expect(stripStatusPrefix("🔸 Plugin development kickoff")).toBe("Plugin development kickoff")
     expect(stripStatusPrefix("🔶 🔸 Plugin development kickoff")).toBe("Plugin development kickoff")
   })
@@ -65,7 +74,15 @@ describe("status-core", () => {
   test("builds terminal title and escape sequence", () => {
     expect(buildTerminalTitle("idle", "Code review: fix 1.2 mark")).toBe("🟢 Code review: fix 1.2 mark")
     expect(buildTerminalTitle("busy", "Code review: fix 1.2 mark", "🔶")).toBe("🔶 Code review: fix 1.2 mark")
+    expect(buildTerminalTitle("question", "Need approval")).toBe("❓ Need approval")
     expect(encodeTerminalTitle("🟢 Code review: fix 1.2 mark")).toBe("\u001b]0;🟢 Code review: fix 1.2 mark\u0007")
+  })
+
+  test("maps question tool executions", () => {
+    expect(toolNameToStatusKind("question")).toBe("question")
+    expect(toolNameToStatusKind("bash")).toBeNull()
+    expect(isTransientStatus("question")).toBe(true)
+    expect(isTransientStatus("busy")).toBe(false)
   })
 
   test("extracts session title from session events", () => {

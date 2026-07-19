@@ -1,4 +1,4 @@
-export type StatusKind = "busy" | "idle" | "error"
+export type StatusKind = "busy" | "idle" | "error" | "permission" | "question"
 
 export type OpencodeEvent = {
   type?: string
@@ -28,9 +28,12 @@ const STATUS_ICONS: Record<StatusKind, string> = {
   busy: "🏃‍♂️",
   idle: "🟢",
   error: "🔴",
+  permission: "⚠️",
+  question: "❓",
 }
 
 const EXTRA_STATUS_PREFIXES = ["🔸", "🔶"]
+const TRANSIENT_STATUSES = new Set<StatusKind>(["permission", "question"])
 
 export function statusIcon(status: StatusKind): string {
   return STATUS_ICONS[status]
@@ -67,6 +70,10 @@ export function eventTypeToStatusKind(eventType?: string): StatusKind | null {
     return null
   }
 
+  if (eventType === "permission.asked") {
+    return "permission"
+  }
+
   if (eventType.endsWith(".error")) {
     return "error"
   }
@@ -94,6 +101,18 @@ export function eventToStatusKind(event: OpencodeEvent | null | undefined): Stat
   }
 
   return eventTypeToStatusKind(normalized.type)
+}
+
+export function toolNameToStatusKind(toolName?: string): StatusKind | null {
+  if (toolName === "question") {
+    return "question"
+  }
+
+  return null
+}
+
+export function isTransientStatus(status: StatusKind): boolean {
+  return TRANSIENT_STATUSES.has(status)
 }
 
 export function buildStatusTitle(status: StatusKind, label = "opencode", icon = statusIcon(status)): string {

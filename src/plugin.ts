@@ -1,7 +1,8 @@
-import { buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, extractSessionTitle, extractUsableTitleBody, type StatusKind } from "./status-core"
+import { buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, extractSessionTitle, extractUsableTitleBody, isTransientStatus, toolNameToStatusKind, type StatusKind } from "./status-core"
 
 let titleBody = extractUsableTitleBody(process.title)
-let currentStatus: StatusKind = "idle"
+let baseStatus: StatusKind = "idle"
+let transientStatus: StatusKind | null = null
 let lastAppliedTitle: string | null = null
 let eventQueue: Promise<void> = Promise.resolve()
 let busyFrameIndex = 0
@@ -11,6 +12,10 @@ const BUSY_FRAMES = ["🔸", "🔶"]
 
 function currentBusyFrame(): string {
   return BUSY_FRAMES[busyFrameIndex % BUSY_FRAMES.length] ?? BUSY_FRAMES[0] ?? "🏃‍♂️"
+}
+
+function currentStatus(): StatusKind {
+  return transientStatus ?? baseStatus
 }
 
 function stopBusyAnimation(): void {
@@ -33,16 +38,30 @@ function startBusyAnimation(client: any): void {
   }, 250)
 }
 
+function syncBusyAnimation(client: any): void {
+  if (currentStatus() === "busy") {
+    startBusyAnimation(client)
+    return
+  }
+
+  stopBusyAnimation()
+}
+
+function enqueueUpdate(update: () => Promise<void>): Promise<void> {
+  eventQueue = eventQueue.then(update)
+  return eventQueue
+}
+
 async function applyTitle(_client: any, _reason: string): Promise<void> {
   if (!titleBody) {
     return
   }
 
-  if (currentStatus === "busy") {
-    startBusyAnimation(_client)
-  }
+  const status = currentStatus()
 
-  const title = buildTerminalTitle(currentStatus, titleBody, currentStatus === "busy" ? currentBusyFrame() : undefined)
+  syncBusyAnimation(_client)
+
+  const title = buildTerminalTitle(status, titleBody, status === "busy" ? currentBusyFrame() : undefined)
   if (title === lastAppliedTitle) {
     return
   }
@@ -70,9 +89,7 @@ function scheduleReapply(client: any, reason: string): void {
 }
 
 export default async function statusPlugin({ client }: { client: any, directory: string }) {
-  if (currentStatus === "busy") {
-    startBusyAnimation(client)
-  }
+  syncBusyAnimation(client)
 
   for (const delay of [0, 150, 500, 1000, 2000]) {
     setTimeout(() => {
@@ -82,7 +99,7 @@ export default async function statusPlugin({ client }: { client: any, directory:
 
   return {
     event: async ({ event }: { event?: { type?: string } }) => {
-      eventQueue = eventQueue.then(async () => {
+      await enqueueUpdate(async () => {
         await refreshTitleBodyFromProcessTitle(client, `event:${event?.type ?? "unknown"}`)
 
         const sessionTitle = extractSessionTitle(event)
@@ -93,22 +110,50 @@ export default async function statusPlugin({ client }: { client: any, directory:
         const status = eventToStatusKind(event)
 
         if (status) {
-          if (status !== currentStatus) {
-            currentStatus = status
+          if (isTransientStatus(status)) {
+            transientStatus = status
+          } else {
+            baseStatus = status
 
-            if (currentStatus === "busy") {
-              startBusyAnimation(client)
-            } else {
-              stopBusyAnimation()
+            if (status === "error") {
+              transientStatus = null
             }
           }
+        }
+
+        if (event?.type === "permission.replied" && transientStatus === "permission") {
+          transientStatus = null
         }
 
         await applyTitle(client, `event:${event?.type ?? "unknown"}`)
         scheduleReapply(client, `event:${event?.type ?? "unknown"}`)
       })
+    },
+    "tool.execute.before": async (input: { tool?: string }) => {
+      await enqueueUpdate(async () => {
+        const status = toolNameToStatusKind(input.tool)
 
-      await eventQueue
+        if (!status) {
+          return
+        }
+
+        transientStatus = status
+        await refreshTitleBodyFromProcessTitle(client, `tool.execute.before:${input.tool}`)
+        await applyTitle(client, `tool.execute.before:${input.tool}`)
+      })
+    },
+    "tool.execute.after": async (input: { tool?: string }) => {
+      await enqueueUpdate(async () => {
+        const status = toolNameToStatusKind(input.tool)
+
+        if (!status || transientStatus !== status) {
+          return
+        }
+
+        transientStatus = null
+        await refreshTitleBodyFromProcessTitle(client, `tool.execute.after:${input.tool}`)
+        await applyTitle(client, `tool.execute.after:${input.tool}`)
+      })
     },
   }
 }
