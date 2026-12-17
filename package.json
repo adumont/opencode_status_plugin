@@ -1,14 +1,18 @@
 {
   "name": "opencode-status-plugin",
-  "version": "0.1.1",
+  "version": "0.2.3",
   "type": "module",
-  "main": "./dist/plugin.js",
-  "exports": "./dist/plugin.js",
+  "exports": {
+    "./tui": "./dist/plugin.js"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "bun build ./src/plugin.ts --outdir ./dist --target bun",
+    "build": "bun build ./src/plugin.ts --outdir ./dist --target bun --external @opencode/plugin/tui",
     "test": "bun test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.0"
   }
 }

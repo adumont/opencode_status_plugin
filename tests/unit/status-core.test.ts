@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, stripStatusPrefix, toolNameToStatusKind } from "../../src/status-core"
+import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, sessionTabStatus, shouldShowSessionTab, stripStatusPrefix, toolNameToStatusKind, uniqueStatuses, updateSessionStatus } from "../../src/status-core"
 
 describe("status-core", () => {
   test("ignores server connected", () => {
@@ -29,6 +29,11 @@ describe("status-core", () => {
   test("maps session status payloads", () => {
     expect(eventToStatusKind({ type: "session.status", properties: { status: { type: "idle" } } })).toBe("idle")
     expect(eventToStatusKind({ type: "session.status", properties: { status: { type: "retry" } } })).toBe("busy")
+    expect(eventToStatusKind({ type: "session.status", data: { status: { type: "busy" } } })).toBe("busy")
+    expect(eventToStatusKind({ type: "session.execution.started" })).toBe("busy")
+    expect(eventToStatusKind({ type: "session.execution.succeeded" })).toBe("idle")
+    expect(eventToStatusKind({ type: "session.execution.failed" })).toBe("error")
+    expect(eventToStatusKind({ type: "form.created" })).toBe("question")
   })
 
   test("builds cmd title text", () => {
@@ -74,6 +79,7 @@ describe("status-core", () => {
   test("builds terminal title and escape sequence", () => {
     expect(buildTerminalTitle("idle", "Code review: fix 1.2 mark")).toBe("🟢 Code review: fix 1.2 mark")
     expect(buildTerminalTitle("busy", "Code review: fix 1.2 mark", "🔶")).toBe("🔶 Code review: fix 1.2 mark")
+    expect(buildTerminalTitle("idle", "Session A", "🟢❓🔴")).toBe("🟢❓🔴 Session A")
     expect(buildTerminalTitle("question", "Need approval")).toBe("❓ Need approval")
     expect(encodeTerminalTitle("🟢 Code review: fix 1.2 mark")).toBe("\u001b]0;🟢 Code review: fix 1.2 mark\u0007")
   })
@@ -89,12 +95,55 @@ describe("status-core", () => {
     expect(extractSessionTitle({ type: "session.created", properties: { info: { title: "Plugin development kick" } } })).toBe("Plugin development kick")
     expect(extractSessionTitle({ type: "session.updated", properties: { info: { title: "  Plugin development kick  " } } })).toBe("Plugin development kick")
     expect(extractSessionTitle({ type: "session.idle", properties: { sessionID: "abc" } })).toBeNull()
+    expect(extractSessionTitle({ type: "session.created", data: { sessionID: "abc", title: "V2 title" } })).toBe("V2 title")
+    expect(extractSessionTitle({ type: "session.renamed", data: { sessionID: "abc", title: "Renamed" } })).toBe("Renamed")
   })
 
   test("extracts session id from events", () => {
     expect(extractSessionID({ type: "session.idle", properties: { sessionID: "abc" } })).toBe("abc")
     expect(extractSessionID({ type: "session.created", properties: { info: { sessionID: "def", title: "Hello" } } })).toBe("def")
     expect(extractSessionID({ type: "message.updated", properties: { info: { title: "Hello" } } })).toBeNull()
+    expect(extractSessionID({ type: "session.idle", data: { sessionID: "v2-abc" } })).toBe("v2-abc")
+  })
+
+  test("keeps statuses isolated per session and clears transient prompts", () => {
+    const initial = { baseStatus: "idle" as const, transientStatus: null, titleBody: null }
+    const first = updateSessionStatus(initial, { type: "session.status", data: { sessionID: "first", status: { type: "busy" } } })
+    const second = updateSessionStatus(initial, { type: "session.status", data: { sessionID: "second", status: { type: "idle" } } })
+    const waiting = updateSessionStatus(first, { type: "form.created", data: { sessionID: "first" } })
+    const answered = updateSessionStatus(waiting, { type: "form.replied", data: { sessionID: "first" } })
+
+    expect(first.baseStatus).toBe("busy")
+    expect(second.baseStatus).toBe("idle")
+    expect(waiting.transientStatus).toBe("question")
+    expect(answered.transientStatus).toBeNull()
+  })
+
+  test("deduplicates visible tab statuses but preserves their order", () => {
+    expect(uniqueStatuses(["idle", "idle", "permission", "question", "permission", "error"])).toEqual([
+      "idle",
+      "permission",
+      "question",
+      "error",
+    ])
+  })
+
+  test("shows busy tabs even without unread or attention flags", () => {
+    const busy = { baseStatus: "busy" as const, transientStatus: null, titleBody: null }
+    const tab = { active: false, busy: false, attention: false }
+
+    expect(shouldShowSessionTab(tab, busy)).toBe(true)
+    expect(sessionTabStatus(busy, tab)).toBe("busy")
+    expect(shouldShowSessionTab({ ...tab, busy: true }, { ...busy, baseStatus: "idle" })).toBe(true)
+    expect(sessionTabStatus({ ...busy, baseStatus: "idle" }, { ...tab, busy: true })).toBe("busy")
+  })
+
+  test("removes idle status when its tab is no longer unread", () => {
+    const idle = { baseStatus: "idle" as const, transientStatus: null, titleBody: null }
+
+    expect(shouldShowSessionTab({ busy: false, attention: false, unread: "activity" }, idle)).toBe(true)
+    expect(shouldShowSessionTab({ busy: false, attention: false }, idle)).toBe(false)
+    expect(shouldShowSessionTab({ busy: true, attention: false }, idle)).toBe(true)
   })
 
   test("picks most recent session title for directory", () => {

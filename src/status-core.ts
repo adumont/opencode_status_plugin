@@ -1,4 +1,27 @@
 export type StatusKind = "busy" | "idle" | "error" | "permission" | "question"
+export type SessionStatusState = { baseStatus: StatusKind; transientStatus: StatusKind | null; titleBody: string | null }
+export type SessionTabIndicator = { busy: boolean; attention: boolean; unread?: "activity" | "error" }
+
+export function uniqueStatuses(statuses: readonly StatusKind[]): StatusKind[] {
+  return [...new Set(statuses)]
+}
+
+export function shouldShowSessionTab(tab: SessionTabIndicator, state: SessionStatusState): boolean {
+  return tab.busy || tab.attention || tab.unread !== undefined || state.baseStatus === "busy"
+}
+
+export function sessionTabStatus(
+  state: SessionStatusState,
+  tab?: SessionTabIndicator,
+  attentionStatus: "permission" | "question" = "permission",
+): StatusKind {
+  if (state.transientStatus) return state.transientStatus
+  if (tab?.attention) return attentionStatus
+  if (tab?.unread === "error" || state.baseStatus === "error") return "error"
+  if (tab?.busy || state.baseStatus === "busy") return "busy"
+  if (tab) return "idle"
+  return state.baseStatus
+}
 
 export type OpencodeEvent = {
   type?: string
@@ -12,6 +35,7 @@ export type OpencodeEvent = {
       type?: string
     }
   }
+  data?: unknown
   event?: OpencodeEvent
 }
 
@@ -53,6 +77,12 @@ function unwrapEvent(event: OpencodeEvent | null | undefined): OpencodeEvent | n
   return event
 }
 
+function eventData(event: OpencodeEvent): { sessionID?: string; title?: string; status?: { type?: string } } {
+  return typeof event.data === "object" && event.data !== null
+    ? (event.data as { sessionID?: string; title?: string; status?: { type?: string } })
+    : {}
+}
+
 function statusFromSessionStatus(sessionStatusType?: string): StatusKind | null {
   if (sessionStatusType === "idle") {
     return "idle"
@@ -74,12 +104,20 @@ export function eventTypeToStatusKind(eventType?: string): StatusKind | null {
     return "permission"
   }
 
-  if (eventType.endsWith(".error")) {
+  if (eventType === "form.created") {
+    return "question"
+  }
+
+  if (eventType.endsWith(".error") || eventType === "session.execution.failed" || eventType === "session.step.failed") {
     return "error"
   }
 
-  if (IDLE_EVENTS.has(eventType)) {
+  if (IDLE_EVENTS.has(eventType) || eventType === "session.execution.succeeded" || eventType === "session.execution.interrupted") {
     return "idle"
+  }
+
+  if (eventType === "session.execution.started") {
+    return "busy"
   }
 
   return null
@@ -93,7 +131,7 @@ export function eventToStatusKind(event: OpencodeEvent | null | undefined): Stat
   }
 
   if (normalized.type === "session.status") {
-    const statusKind = statusFromSessionStatus(normalized.properties?.status?.type)
+    const statusKind = statusFromSessionStatus(eventData(normalized).status?.type ?? normalized.properties?.status?.type)
 
     if (statusKind) {
       return statusKind
@@ -208,7 +246,11 @@ export function extractSessionTitle(event: OpencodeEvent | null | undefined): st
   }
 
   if (normalized.type === "session.created" || normalized.type === "session.updated" || normalized.type === "session.deleted") {
-    return normalized.properties?.info?.title?.trim() ?? null
+    return (eventData(normalized).title ?? normalized.properties?.info?.title)?.trim() ?? null
+  }
+
+  if (normalized.type === "session.renamed") {
+    return eventData(normalized).title?.trim() ?? null
   }
 
   return null
@@ -221,7 +263,32 @@ export function extractSessionID(event: OpencodeEvent | null | undefined): strin
     return null
   }
 
-  return normalized.properties?.sessionID ?? normalized.properties?.info?.sessionID ?? null
+  return eventData(normalized).sessionID ?? normalized.properties?.sessionID ?? normalized.properties?.info?.sessionID ?? null
+}
+
+export function updateSessionStatus(state: SessionStatusState, event: OpencodeEvent): SessionStatusState {
+  const next = { ...state }
+  const title = extractSessionTitle(event)
+  if (title) next.titleBody = title
+
+  const status = eventToStatusKind(event)
+  if (status) {
+    if (isTransientStatus(status)) {
+      next.transientStatus = status
+    } else {
+      next.baseStatus = status
+      if (status === "error") next.transientStatus = null
+    }
+  }
+
+  if (event.type === "permission.replied" && next.transientStatus === "permission") {
+    next.transientStatus = null
+  }
+  if ((event.type === "form.replied" || event.type === "form.cancelled") && next.transientStatus === "question") {
+    next.transientStatus = null
+  }
+
+  return next
 }
 
 export function pickMostRecentSessionTitle(sessions: SessionInfo[], directory: string): string | null {
