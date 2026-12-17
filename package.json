@@ -1,6 +1,6 @@
 {
   "name": "opencode-status-plugin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "exports": {
     "./tui": "./dist/plugin.js"
@@ -13,6 +13,6 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@opencode/plugin": "2.5.1"
+    "@opencode/plugin": "2.6.0"
   }
 }
