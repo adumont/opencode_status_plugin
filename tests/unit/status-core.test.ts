@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, stripStatusPrefix, toolNameToStatusKind, updateSessionStatus } from "../../src/status-core"
+import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, stripStatusPrefix, toolNameToStatusKind, uniqueStatuses, updateSessionStatus } from "../../src/status-core"
 
 describe("status-core", () => {
   test("ignores server connected", () => {
@@ -117,6 +117,15 @@ describe("status-core", () => {
     expect(second.baseStatus).toBe("idle")
     expect(waiting.transientStatus).toBe("question")
     expect(answered.transientStatus).toBeNull()
+  })
+
+  test("deduplicates visible tab statuses but preserves their order", () => {
+    expect(uniqueStatuses(["idle", "idle", "permission", "question", "permission", "error"])).toEqual([
+      "idle",
+      "permission",
+      "question",
+      "error",
+    ])
   })
 
   test("picks most recent session title for directory", () => {

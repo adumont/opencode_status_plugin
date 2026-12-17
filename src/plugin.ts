@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { buildTerminalTitle, encodeTerminalTitle, extractSessionID, extractUsableTitleBody, statusIcon, updateSessionStatus, type OpencodeEvent, type SessionStatusState, type StatusKind } from "./status-core"
+import { buildTerminalTitle, encodeTerminalTitle, extractSessionID, extractUsableTitleBody, statusIcon, uniqueStatuses, updateSessionStatus, type OpencodeEvent, type SessionStatusState, type StatusKind } from "./status-core"
 
 const BUSY_FRAMES = ["🔸", "🔶"]
 
@@ -75,7 +75,7 @@ export default Plugin.define({
         return "idle"
       }
 
-      const statuses = visibleSessionIDs.map(tabStatus)
+      const statuses = uniqueStatuses(visibleSessionIDs.map(tabStatus))
       if (statuses.includes("busy")) {
         if (!busyAnimationTimer) {
           busyAnimationTimer = setInterval(() => {

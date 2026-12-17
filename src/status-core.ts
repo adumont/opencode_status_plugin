@@ -1,6 +1,10 @@
 export type StatusKind = "busy" | "idle" | "error" | "permission" | "question"
 export type SessionStatusState = { baseStatus: StatusKind; transientStatus: StatusKind | null; titleBody: string | null }
 
+export function uniqueStatuses(statuses: readonly StatusKind[]): StatusKind[] {
+  return [...new Set(statuses)]
+}
+
 export type OpencodeEvent = {
   type?: string
   properties?: {
