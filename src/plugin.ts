@@ -52,13 +52,8 @@ export default Plugin.define({
       const tabs = context.ui.tabs.list()
       const visibleTabs = tabs.filter((tab) => shouldShowSessionTab(tab, sessionState(tab.sessionID)))
       const visibleSessionIDs = visibleTabs.map((tab) => tab.sessionID)
-      if (activeSessionID && !visibleSessionIDs.includes(activeSessionID)) {
-        visibleSessionIDs.unshift(activeSessionID)
-      }
-      if (visibleSessionIDs.length === 0) visibleSessionIDs.push("")
 
       function tabStatus(sessionID: string): StatusKind {
-        if (!sessionID) return "idle"
         const tab = tabs.find((item) => item.sessionID === sessionID)
         const session = sessionState(sessionID)
         const attentionStatus =
@@ -81,7 +76,7 @@ export default Plugin.define({
       const icons = statuses
         .map((status) => (status === "busy" ? (BUSY_FRAMES[busyFrameIndex] ?? BUSY_FRAMES[0]) : statusIcon(status)))
         .join("")
-      const title = buildTerminalTitle(state?.transientStatus ?? state?.baseStatus ?? "idle", titleBody, icons)
+      const title = icons ? buildTerminalTitle(state?.transientStatus ?? state?.baseStatus ?? "idle", titleBody, icons) : titleBody
       if (title === lastAppliedTitle) return
 
       lastAppliedTitle = title

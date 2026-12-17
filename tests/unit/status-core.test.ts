@@ -138,6 +138,14 @@ describe("status-core", () => {
     expect(sessionTabStatus({ ...busy, baseStatus: "idle" }, { ...tab, busy: true })).toBe("busy")
   })
 
+  test("removes idle status when its tab is no longer unread", () => {
+    const idle = { baseStatus: "idle" as const, transientStatus: null, titleBody: null }
+
+    expect(shouldShowSessionTab({ busy: false, attention: false, unread: "activity" }, idle)).toBe(true)
+    expect(shouldShowSessionTab({ busy: false, attention: false }, idle)).toBe(false)
+    expect(shouldShowSessionTab({ busy: true, attention: false }, idle)).toBe(true)
+  })
+
   test("picks most recent session title for directory", () => {
     expect(
       pickMostRecentSessionTitle(

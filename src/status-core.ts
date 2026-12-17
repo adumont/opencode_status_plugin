@@ -1,13 +1,13 @@
 export type StatusKind = "busy" | "idle" | "error" | "permission" | "question"
 export type SessionStatusState = { baseStatus: StatusKind; transientStatus: StatusKind | null; titleBody: string | null }
-export type SessionTabIndicator = { active: boolean; busy: boolean; attention: boolean; unread?: "activity" | "error" }
+export type SessionTabIndicator = { busy: boolean; attention: boolean; unread?: "activity" | "error" }
 
 export function uniqueStatuses(statuses: readonly StatusKind[]): StatusKind[] {
   return [...new Set(statuses)]
 }
 
 export function shouldShowSessionTab(tab: SessionTabIndicator, state: SessionStatusState): boolean {
-  return tab.active || tab.busy || tab.attention || tab.unread !== undefined || state.baseStatus === "busy"
+  return tab.busy || tab.attention || tab.unread !== undefined || state.baseStatus === "busy"
 }
 
 export function sessionTabStatus(
