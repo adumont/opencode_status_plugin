@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { buildTerminalTitle, encodeTerminalTitle, extractSessionID, extractUsableTitleBody, statusIcon, uniqueStatuses, updateSessionStatus, type OpencodeEvent, type SessionStatusState, type StatusKind } from "./status-core"
+import { buildTerminalTitle, encodeTerminalTitle, extractSessionID, extractUsableTitleBody, sessionTabStatus, shouldShowSessionTab, statusIcon, uniqueStatuses, updateSessionStatus, type OpencodeEvent, type SessionStatusState, type StatusKind } from "./status-core"
 
 const BUSY_FRAMES = ["🔸", "🔶"]
 
@@ -50,10 +50,7 @@ export default Plugin.define({
       if (!titleBody) return
 
       const tabs = context.ui.tabs.list()
-      const visibleTabs = [
-        ...tabs.filter((tab) => tab.active),
-        ...tabs.filter((tab) => !tab.active && (tab.unread || tab.attention)),
-      ]
+      const visibleTabs = tabs.filter((tab) => shouldShowSessionTab(tab, sessionState(tab.sessionID)))
       const visibleSessionIDs = visibleTabs.map((tab) => tab.sessionID)
       if (activeSessionID && !visibleSessionIDs.includes(activeSessionID)) {
         visibleSessionIDs.unshift(activeSessionID)
@@ -64,15 +61,9 @@ export default Plugin.define({
         if (!sessionID) return "idle"
         const tab = tabs.find((item) => item.sessionID === sessionID)
         const session = sessionState(sessionID)
-        if (session.transientStatus) return session.transientStatus
-        if (tab?.attention) {
-          if (context.data.session.form.list(sessionID, context.location)?.length) return "question"
-          return "permission"
-        }
-        if (tab?.unread === "error" || session.baseStatus === "error") return "error"
-        if (tab) return tab.busy ? "busy" : "idle"
-        if (session.baseStatus === "busy") return "busy"
-        return "idle"
+        const attentionStatus =
+          tab?.attention && context.data.session.form.list(sessionID, context.location)?.length ? "question" : "permission"
+        return sessionTabStatus(session, tab, attentionStatus)
       }
 
       const statuses = uniqueStatuses(visibleSessionIDs.map(tabStatus))

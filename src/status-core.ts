@@ -1,8 +1,26 @@
 export type StatusKind = "busy" | "idle" | "error" | "permission" | "question"
 export type SessionStatusState = { baseStatus: StatusKind; transientStatus: StatusKind | null; titleBody: string | null }
+export type SessionTabIndicator = { active: boolean; busy: boolean; attention: boolean; unread?: "activity" | "error" }
 
 export function uniqueStatuses(statuses: readonly StatusKind[]): StatusKind[] {
   return [...new Set(statuses)]
+}
+
+export function shouldShowSessionTab(tab: SessionTabIndicator, state: SessionStatusState): boolean {
+  return tab.active || tab.busy || tab.attention || tab.unread !== undefined || state.baseStatus === "busy"
+}
+
+export function sessionTabStatus(
+  state: SessionStatusState,
+  tab?: SessionTabIndicator,
+  attentionStatus: "permission" | "question" = "permission",
+): StatusKind {
+  if (state.transientStatus) return state.transientStatus
+  if (tab?.attention) return attentionStatus
+  if (tab?.unread === "error" || state.baseStatus === "error") return "error"
+  if (tab?.busy || state.baseStatus === "busy") return "busy"
+  if (tab) return "idle"
+  return state.baseStatus
 }
 
 export type OpencodeEvent = {

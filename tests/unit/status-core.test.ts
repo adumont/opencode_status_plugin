@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, stripStatusPrefix, toolNameToStatusKind, uniqueStatuses, updateSessionStatus } from "../../src/status-core"
+import { buildProcessTitle, buildStatusTitle, buildTerminalTitle, encodeTerminalTitle, eventToStatusKind, eventTypeToStatusKind, extractProcessTitleBody, extractSessionID, extractSessionTitle, extractUsableTitleBody, isGenericShellTitle, isTransientStatus, pickMostRecentSessionTitle, sessionTabStatus, shouldShowSessionTab, stripStatusPrefix, toolNameToStatusKind, uniqueStatuses, updateSessionStatus } from "../../src/status-core"
 
 describe("status-core", () => {
   test("ignores server connected", () => {
@@ -126,6 +126,16 @@ describe("status-core", () => {
       "question",
       "error",
     ])
+  })
+
+  test("shows busy tabs even without unread or attention flags", () => {
+    const busy = { baseStatus: "busy" as const, transientStatus: null, titleBody: null }
+    const tab = { active: false, busy: false, attention: false }
+
+    expect(shouldShowSessionTab(tab, busy)).toBe(true)
+    expect(sessionTabStatus(busy, tab)).toBe("busy")
+    expect(shouldShowSessionTab({ ...tab, busy: true }, { ...busy, baseStatus: "idle" })).toBe(true)
+    expect(sessionTabStatus({ ...busy, baseStatus: "idle" }, { ...tab, busy: true })).toBe("busy")
   })
 
   test("picks most recent session title for directory", () => {
